@@ -27,7 +27,10 @@ public struct SupplementalResidualTracker: Sendable {
     private struct History: Sendable {
         var kinds: [Kind: KindUsage] = [:]
         var domains: [String: Date] = [:]
+        var hosts: [String: Date] = [:]
         var lastUnlabeledAt: Date?
+        /// 主域名已知、主机名未知的连接最近一次出现的时间。
+        var lastHostlessAt: Date?
         var lastDiscardedAt: Date?
         var lastActiveAt: Date
 
@@ -39,6 +42,18 @@ public struct SupplementalResidualTracker: Sendable {
                 onlyDomain = domain
             }
             return onlyDomain
+        }
+
+        /// 窗口内只出现过一个主机名、且每条连接的主机名都已知时返回它。
+        func singleHost(since cutoff: Date) -> String? {
+            if let lastUnlabeledAt, lastUnlabeledAt >= cutoff { return nil }
+            if let lastHostlessAt, lastHostlessAt >= cutoff { return nil }
+            var onlyHost: String?
+            for (host, lastSeenAt) in hosts where lastSeenAt >= cutoff {
+                if onlyHost != nil { return nil }
+                onlyHost = host
+            }
+            return onlyHost
         }
     }
 
@@ -56,6 +71,7 @@ public struct SupplementalResidualTracker: Sendable {
         histories = histories.mapValues { history in
             var history = history
             history.domains.removeAll()
+            history.hosts.removeAll()
             // 原有连接仍可能产生残差，先视为域名未知，直到这些连接离开窗口。
             if let lastKnownAt = history.kinds.values.map(\.lastSeenAt).max() {
                 history.lastUnlabeledAt = lastKnownAt
@@ -102,6 +118,11 @@ public struct SupplementalResidualTracker: Sendable {
                 history.kinds[kind] = usage
                 if let domain = resolution.domain {
                     history.domains[domain] = date
+                    if let host = resolution.host {
+                        history.hosts[host] = date
+                    } else {
+                        history.lastHostlessAt = date
+                    }
                 } else {
                     history.lastUnlabeledAt = date
                 }
@@ -143,7 +164,8 @@ public struct SupplementalResidualTracker: Sendable {
                         interface: dominant.interface
                     ),
                     route: dominant.route,
-                    domain: history.singleDomain(since: cutoff)
+                    domain: history.singleDomain(since: cutoff),
+                    host: history.singleHost(since: cutoff)
                 )
             )
         }
@@ -154,6 +176,7 @@ public struct SupplementalResidualTracker: Sendable {
             histories = histories.filter { $0.value.lastActiveAt >= cutoff }.mapValues { history in
                 var history = history
                 history.domains = history.domains.filter { $0.value >= cutoff }
+                history.hosts = history.hosts.filter { $0.value >= cutoff }
                 return history
             }
         }

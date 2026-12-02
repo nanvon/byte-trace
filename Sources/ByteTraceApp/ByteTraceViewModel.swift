@@ -988,7 +988,7 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 
         let document = ByteTraceExportDocument(
-            formatVersion: 6,
+            formatVersion: 7,
             accountingVersion: UsageStore.accountingVersion,
             product: "ByteTrace",
             exportedAt: exportedAt,
@@ -1384,7 +1384,7 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
                 }
             }
             for routed in acceptedDeltas {
-                ingest(routed.delta, route: routed.route, domain: routed.domain)
+                ingest(routed.delta, route: routed.route, domain: routed.domain, host: routed.host)
             }
 
         case .malformedRow:
@@ -1453,7 +1453,8 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
     private func supplementalRoute(for delta: NettopDelta) -> RouteResolution {
         guard readsMihomoConnections else { return .proxied }
         let resolution = mihomoRouteTracker.resolution(forLocalEndpoint: delta.localEndpoint) ?? .proxied
-        return RouteResolution(route: resolution.route, domain: recordsDomains ? resolution.domain : nil)
+        guard recordsDomains else { return RouteResolution(route: resolution.route) }
+        return RouteResolution(route: resolution.route, domain: resolution.domain, host: resolution.host)
     }
 
     // MARK: - mihomo 连接表
@@ -1593,7 +1594,7 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
         }
     }
 
-    private func ingest(_ delta: NettopDelta, route: TrafficRoute, domain: String? = nil) {
+    private func ingest(_ delta: NettopDelta, route: TrafficRoute, domain: String? = nil, host: String? = nil) {
         let token = NettopProcessToken(rawValue: delta.processName)
         let identity = resolver.resolve(token)
         let attributed = attributionCache.attribute(identity)
@@ -1632,7 +1633,8 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
                     uploadBytes: delta.uploadBytes,
                     route: attributed.category == .proxyTransport ? nil : route,
                     program: attributed.program,
-                    domain: readsMihomoConnections && recordsDomains && attributed.category != .proxyTransport ? domain : nil
+                    domain: readsMihomoConnections && recordsDomains && attributed.category != .proxyTransport ? domain : nil,
+                    host: host
                 )
             )
         } catch {
@@ -2286,6 +2288,7 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
             var download: Int64 = 0
             var upload: Int64 = 0
             var routes: [String: Int64] = [:]
+            var hosts: [String: (download: Int64, upload: Int64)] = [:]
         }
         var grouped: [Key: Usage] = [:]
         for record in records {
@@ -2297,12 +2300,26 @@ final class ByteTraceViewModel: NSObject, ObservableObject {
                 usage.routes[record.route.rawValue, default: 0],
                 saturatingAdd(record.downloadBytes, record.uploadBytes)
             )
+            let host = usage.hosts[record.host] ?? (0, 0)
+            usage.hosts[record.host] = (
+                saturatingAdd(host.download, record.downloadBytes),
+                saturatingAdd(host.upload, record.uploadBytes)
+            )
             grouped[key] = usage
         }
         return grouped.map { key, usage in
-            ByteTraceExportDocument.DomainUsage(
+            let hosts = usage.hosts.map { host, bytes in
+                ByteTraceExportDocument.HostUsage(
+                    host: host, downloadBytes: bytes.download, uploadBytes: bytes.upload,
+                    totalBytes: saturatingAdd(bytes.download, bytes.upload)
+                )
+            }.sorted {
+                if $0.totalBytes != $1.totalBytes { return $0.totalBytes > $1.totalBytes }
+                return $0.host < $1.host
+            }
+            return ByteTraceExportDocument.DomainUsage(
                 appKey: key.appKey, domain: key.domain, downloadBytes: usage.download, uploadBytes: usage.upload,
-                totalBytes: saturatingAdd(usage.download, usage.upload), routeBytes: usage.routes
+                totalBytes: saturatingAdd(usage.download, usage.upload), routeBytes: usage.routes, hosts: hosts
             )
         }.sorted {
             if $0.appKey != $1.appKey { return $0.appKey < $1.appKey }

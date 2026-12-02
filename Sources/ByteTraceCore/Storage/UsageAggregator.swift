@@ -38,6 +38,7 @@ public final class UsageAggregator: @unchecked Sendable {
         let day: String
         let appKey: String
         let domain: String
+        let host: String
         let route: TrafficRoute
     }
 
@@ -169,11 +170,12 @@ public final class UsageAggregator: @unchecked Sendable {
     private func recordDomain(_ delta: UsageDelta, day: String) {
         guard delta.category != .proxyTransport, let route = delta.route, route.isProxied,
               let domain = delta.domain, !domain.isEmpty else { return }
-        let key = DomainKey(day: day, appKey: delta.appKey, domain: domain, route: route)
+        let host = delta.host ?? ""
+        let key = DomainKey(day: day, appKey: delta.appKey, domain: domain, host: host, route: route)
         let existing = pendingDomains[key]
         guard existing != nil || pendingDomains.count < maxPendingEntries else { return }
         pendingDomains[key] = DomainUsageAggregate(
-            day: day, appKey: delta.appKey, domain: domain, route: route,
+            day: day, appKey: delta.appKey, domain: domain, host: host, route: route,
             lastSeenAt: max(existing?.lastSeenAt ?? delta.sampledAt, delta.sampledAt),
             downloadBytes: saturatingAdd(existing?.downloadBytes ?? 0, delta.downloadBytes),
             uploadBytes: saturatingAdd(existing?.uploadBytes ?? 0, delta.uploadBytes)

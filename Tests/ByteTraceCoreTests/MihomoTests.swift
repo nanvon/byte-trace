@@ -109,6 +109,10 @@ final class MihomoTests: XCTestCase {
         XCTAssertTrue(try MihomoConnectionsParser.parse(data).connections.allSatisfy { $0.domain == nil })
         let snapshot = try MihomoConnectionsParser.parse(data, includeDomains: true)
         XCTAssertEqual(snapshot.connections.map(\.domain), ["example.com", "example.com", "example.co.uk", "other.co.uk"])
+        XCTAssertEqual(
+            snapshot.connections.map(\.host),
+            ["www.example.com", "api.example.com", "news.example.co.uk", "other.co.uk"]
+        )
         XCTAssertEqual(snapshot.connections.map(\.exitName), ["node", "other node", nil, nil])
 
         let tracker = MihomoRouteTracker()
@@ -118,8 +122,23 @@ final class MihomoTests: XCTestCase {
         let directEndpoint = NettopEndpoint(host: "127.0.0.1", port: 50002)
         XCTAssertEqual(tracker.resolution(forLocalEndpoint: directEndpoint), RouteResolution(route: .proxyRuleDirect))
 
+        XCTAssertNil(tracker.resolution(forLocalEndpoint: nodeEndpoint)?.host)
+
+        let single = try MihomoConnectionsParser.parse(Data("""
+        {"connections": [
+          {"metadata":{"sourceIP":"127.0.0.1","sourcePort":"50003","host":"downloads.claude.ai"},"chains":["node"]}
+        ]}
+        """.utf8), includeDomains: true)
+        tracker.update(with: single)
+        let singleEndpoint = NettopEndpoint(host: "127.0.0.1", port: 50003)
+        XCTAssertEqual(
+            tracker.resolution(forLocalEndpoint: singleEndpoint),
+            RouteResolution(route: .proxyNode, domain: "claude.ai", host: "downloads.claude.ai")
+        )
+
         tracker.discardDomains()
         XCTAssertEqual(tracker.resolution(forLocalEndpoint: nodeEndpoint), RouteResolution(route: .proxyNode))
+        XCTAssertEqual(tracker.resolution(forLocalEndpoint: singleEndpoint), RouteResolution(route: .proxyNode))
         XCTAssertEqual(tracker.route(forLocalEndpoint: directEndpoint), .proxyRuleDirect)
     }
 

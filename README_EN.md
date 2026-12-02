@@ -47,7 +47,7 @@
 - **Zero-Configuration Proxy Detection** — Dynamically listens to macOS `SystemConfiguration` proxy state, eliminating the need to hard-code or poll local ports such as 7890.
 - **External & Loopback Dual Pipeline** — An external channel (5s interval) aggregates physical interface traffic; a supplemental channel (1s interval) captures `lo0` proxy loopback and `utun*` tunnel flows.
 - **De-duplication & Mirror Traffic Rejection** — Filters out local IPC communications, broadcast/multicast packets, and proxy mirror traffic on TUN interfaces to eliminate inflated and duplicate byte counts.
-- **Domain Usage (optional)** — App details show traffic by domain matched through mihomo. JSON exports include the recorded domains.
+- **Domain Usage (optional)** — App details show traffic by domain matched through mihomo, with the specific host names (such as `downloads.claude.ai`). JSON exports include the recorded domains and hosts.
 - **Direct vs. Proxied Breakdown** — Splits each app's traffic into direct and proxied; when a local mihomo connection table is readable, proxied traffic is further split into proxy nodes and rule-based DIRECT (can be turned off in Settings).
 - **Readable System Processes** — Common macOS daemons show a short description of what they do, and command-line tools show which app or tool launched them.
 

@@ -79,12 +79,16 @@ public struct RoutedDelta: Equatable, Sendable {
     public let route: TrafficRoute
     public let exitName: String?
     public let domain: String?
+    public let host: String?
 
-    public init(delta: NettopDelta, route: TrafficRoute, exitName: String? = nil, domain: String? = nil) {
+    public init(
+        delta: NettopDelta, route: TrafficRoute, exitName: String? = nil, domain: String? = nil, host: String? = nil
+    ) {
         self.delta = delta
         self.route = route
         self.exitName = exitName
         self.domain = domain
+        self.host = domain != nil ? host : nil
     }
 }
 
@@ -151,7 +155,8 @@ public struct SupplementalTrafficReducer: Sendable {
                     delta: $0,
                     route: key.resolution.route,
                     exitName: key.resolution.exitName,
-                    domain: key.resolution.domain
+                    domain: key.resolution.domain,
+                    host: key.resolution.host
                 )
             }
         }

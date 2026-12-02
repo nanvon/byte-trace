@@ -30,13 +30,19 @@ public enum TrafficRoute: String, CaseIterable, Codable, Equatable, Hashable, Se
 public struct RouteResolution: Hashable, Sendable {
     public let route: TrafficRoute
     public let exitName: String?
+    /// 主域名（`DomainName.registrable`）。
     public let domain: String?
+    /// 完整主机名（`DomainName.hostname`），只在主域名已知时保留；主域名已知而主机名为 nil
+    /// 表示同一来源出现过同一主域名下的多个主机名，无法确定是哪一个。
+    public let host: String?
 
-    public init(route: TrafficRoute, exitName: String? = nil, domain: String? = nil) {
+    public init(route: TrafficRoute, exitName: String? = nil, domain: String? = nil, host: String? = nil) {
         self.route = route
         let name = exitName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.exitName = route == .proxyNode && !name.isEmpty ? String(name.prefix(128)) : nil
-        self.domain = route.isProxied && domain != "" ? domain : nil
+        let domain = route.isProxied && domain != "" ? domain : nil
+        self.domain = domain
+        self.host = domain != nil && host != "" ? host : nil
     }
 
     public static let proxied = RouteResolution(route: .proxied)

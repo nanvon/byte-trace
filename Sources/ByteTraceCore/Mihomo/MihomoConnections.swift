@@ -9,18 +9,20 @@ public struct MihomoConnection: Equatable, Sendable {
     public let route: TrafficRoute
     public let exitName: String?
     public let domain: String?
+    public let host: String?
     public let downloadBytes: Int64
     public let uploadBytes: Int64
 
     public init(
         id: String, source: NettopEndpoint, route: TrafficRoute, downloadBytes: Int64, uploadBytes: Int64,
-        exitName: String? = nil, domain: String? = nil
+        exitName: String? = nil, domain: String? = nil, host: String? = nil
     ) {
         self.id = id
         self.source = source
         self.route = route
         self.exitName = exitName
         self.domain = domain
+        self.host = host
         self.downloadBytes = downloadBytes
         self.uploadBytes = uploadBytes
     }
@@ -89,11 +91,13 @@ public enum MihomoConnectionsParser {
                   sourcePort > 0 else {
                 return nil
             }
+            let hostname = connection.metadata?.host.flatMap(DomainName.hostname)
+                ?? connection.metadata?.sniffHost.flatMap(DomainName.hostname)
             let resolution = RouteResolution(
                 route: route(forChains: connection.chains ?? []),
                 exitName: connection.chains?.first,
-                domain: connection.metadata?.host.flatMap(DomainName.registrable)
-                    ?? connection.metadata?.sniffHost.flatMap(DomainName.registrable)
+                domain: hostname.flatMap(DomainName.registrable),
+                host: hostname
             )
             return MihomoConnection(
                 id: connection.id ?? "",
@@ -102,7 +106,8 @@ public enum MihomoConnectionsParser {
                 downloadBytes: max(0, connection.download ?? 0),
                 uploadBytes: max(0, connection.upload ?? 0),
                 exitName: resolution.exitName,
-                domain: resolution.domain
+                domain: resolution.domain,
+                host: resolution.host
             )
         }
         return MihomoConnectionsSnapshot(
@@ -151,14 +156,16 @@ public final class MihomoRouteTracker: @unchecked Sendable {
         var snapshotRoutes: [NettopEndpoint: RouteResolution] = [:]
         for connection in snapshot.connections {
             let resolution = RouteResolution(
-                route: connection.route, exitName: connection.exitName, domain: connection.domain
+                route: connection.route, exitName: connection.exitName, domain: connection.domain,
+                host: connection.host
             )
             if let existing = snapshotRoutes[connection.source] {
                 snapshotRoutes[connection.source] = existing.route == resolution.route
                     ? RouteResolution(
                         route: existing.route,
                         exitName: existing.exitName == resolution.exitName ? existing.exitName : nil,
-                        domain: existing.domain == resolution.domain ? existing.domain : nil
+                        domain: existing.domain == resolution.domain ? existing.domain : nil,
+                        host: existing.host == resolution.host ? existing.host : nil
                     )
                     : .proxied
             } else {

@@ -861,6 +861,7 @@ private struct AppDetailPanel: View {
 
     private static let programLimit = 8
     private static let domainLimit = 8
+    private static let hostHelpLimit = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1014,15 +1015,17 @@ private struct AppDetailPanel: View {
         let hostBytes = totalBytes(of: record)
         let displayedCount = domains.count > Self.domainLimit + 1 ? Self.domainLimit : domains.count
         var rows = domains.prefix(displayedCount).map { domain in
-            DetailRow.Item(
+            let note = [domainHostNote(domain), domainRouteNote(domain)].compactMap { $0 }.joined(separator: " · ")
+            return DetailRow.Item(
                 id: "domain:\(domain.domain)",
                 marker: .symbol("globe"),
                 name: domain.domain,
-                note: domainRouteNote(domain),
+                note: note.isEmpty ? nil : note,
                 uploadBytes: domain.uploadBytes,
                 downloadBytes: domain.downloadBytes,
                 bytes: domain.totalBytes,
-                share: fraction(domain.totalBytes, of: hostBytes)
+                share: fraction(domain.totalBytes, of: hostBytes),
+                help: domainHostHelp(domain)
             )
         }
         let remaining = domains.dropFirst(displayedCount)
@@ -1051,6 +1054,30 @@ private struct AppDetailPanel: View {
             ))
         }
         return rows
+    }
+
+    /// 流量最多的主机名，有多个时注明个数；只记录到主域名本身时不显示。
+    private func domainHostNote(_ domain: ByteTraceExportDocument.DomainUsage) -> String? {
+        let hosts = domain.hosts.filter { !$0.host.isEmpty }
+        guard let top = hosts.first, hosts.count > 1 || top.host != domain.domain else { return nil }
+        return hosts.count > 1 ? "\(top.host) 等 \(hosts.count) 个" : top.host
+    }
+
+    /// 悬停时列出各主机名的流量，最多 10 个。
+    private func domainHostHelp(_ domain: ByteTraceExportDocument.DomainUsage) -> String? {
+        let hosts = domain.hosts.filter { !$0.host.isEmpty }
+        guard hosts.count > 1 || hosts.first.map({ $0.host != domain.domain }) == true else { return nil }
+        var lines = hosts.prefix(Self.hostHelpLimit).map {
+            "\($0.host)  \(ByteTraceViewModel.formatBytes($0.totalBytes))"
+        }
+        if hosts.count > Self.hostHelpLimit {
+            let rest = hosts.dropFirst(Self.hostHelpLimit).reduce(Int64(0)) { saturatingAdd($0, $1.totalBytes) }
+            lines.append("其他 \(hosts.count - Self.hostHelpLimit) 个  \(ByteTraceViewModel.formatBytes(rest))")
+        }
+        if let unrecorded = domain.hosts.first(where: { $0.host.isEmpty }), unrecorded.totalBytes > 0 {
+            lines.append("未记录主机名  \(ByteTraceViewModel.formatBytes(unrecorded.totalBytes))")
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func domainRouteNote(_ domain: ByteTraceExportDocument.DomainUsage) -> String? {

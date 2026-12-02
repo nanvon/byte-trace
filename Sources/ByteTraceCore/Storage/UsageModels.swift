@@ -14,7 +14,9 @@ public struct UsageDelta: Equatable, Sendable {
     public let route: TrafficRoute?
     /// 宿主之下的程序；nil 为宿主应用自身。
     public let program: AttributedProgram?
+    /// 主域名；`host` 为同一连接的完整主机名，未知时为 nil。
     public let domain: String?
+    public let host: String?
 
     public var programKey: String { program?.key ?? "" }
 
@@ -30,11 +32,13 @@ public struct UsageDelta: Equatable, Sendable {
         uploadBytes: Int64,
         route: TrafficRoute? = nil,
         program: AttributedProgram? = nil,
-        domain: String? = nil
+        domain: String? = nil,
+        host: String? = nil
     ) {
         self.route = route
         self.program = program
         self.domain = domain
+        self.host = domain != nil ? host : nil
         self.sampledAt = sampledAt
         self.appKey = appKey
         self.displayName = displayName
@@ -51,16 +55,19 @@ public struct DomainUsageAggregate: Equatable, Sendable {
     public let day: String
     public let appKey: String
     public let domain: String
+    /// 完整主机名；空串表示没有记录到主机名。
+    public let host: String
     public let route: TrafficRoute
     public let lastSeenAt: Date
     public let downloadBytes: Int64
     public let uploadBytes: Int64
 
-    public init(day: String, appKey: String, domain: String, route: TrafficRoute, lastSeenAt: Date,
+    public init(day: String, appKey: String, domain: String, host: String = "", route: TrafficRoute, lastSeenAt: Date,
                 downloadBytes: Int64, uploadBytes: Int64) {
         self.day = day
         self.appKey = appKey
         self.domain = domain
+        self.host = host
         self.route = route
         self.lastSeenAt = lastSeenAt
         self.downloadBytes = downloadBytes
@@ -71,13 +78,18 @@ public struct DomainUsageAggregate: Equatable, Sendable {
 public struct DomainUsageRecord: Equatable, Sendable {
     public let appKey: String
     public let domain: String
+    /// 完整主机名；空串表示没有记录到主机名（schema 16 之前的历史记录，或残差无法确定主机名）。
+    public let host: String
     public let route: TrafficRoute
     public let downloadBytes: Int64
     public let uploadBytes: Int64
 
-    public init(appKey: String, domain: String, route: TrafficRoute, downloadBytes: Int64, uploadBytes: Int64) {
+    public init(
+        appKey: String, domain: String, host: String = "", route: TrafficRoute, downloadBytes: Int64, uploadBytes: Int64
+    ) {
         self.appKey = appKey
         self.domain = domain
+        self.host = host
         self.route = route
         self.downloadBytes = downloadBytes
         self.uploadBytes = uploadBytes

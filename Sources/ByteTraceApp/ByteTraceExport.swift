@@ -38,6 +38,15 @@ struct ByteTraceExportDocument: Encodable {
         let routeBytes: [String: Int64]
     }
 
+    /// 主域名下的一个主机名；`host` 为空串表示没有记录到主机名（schema 16 之前的历史记录，
+    /// 或已关闭连接的残差无法确定主机名）。
+    struct HostUsage: Encodable, Equatable {
+        let host: String
+        let downloadBytes: Int64
+        let uploadBytes: Int64
+        let totalBytes: Int64
+    }
+
     struct DomainUsage: Encodable, Equatable {
         let appKey: String
         let domain: String
@@ -45,6 +54,8 @@ struct ByteTraceExportDocument: Encodable {
         let uploadBytes: Int64
         let totalBytes: Int64
         let routeBytes: [String: Int64]
+        /// 按流量从多到少排列。
+        let hosts: [HostUsage]
     }
 
     let formatVersion: Int

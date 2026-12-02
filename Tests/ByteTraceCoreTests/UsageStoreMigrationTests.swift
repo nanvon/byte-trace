@@ -31,6 +31,71 @@ final class UsageStoreMigrationTests: XCTestCase {
         XCTAssertEqual(try migrated.dailyUsage(for: "2026-11-12").first?.downloadBytes, 123)
     }
 
+    func testVersionSixteenAddsHostToDomainUsageAndKeepsHistory() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("byte-trace-host-migration-\(UUID().uuidString).sqlite3")
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(atPath: url.path + "-wal")
+            try? FileManager.default.removeItem(atPath: url.path + "-shm")
+        }
+        let firstStore = try UsageStore(databaseURL: url)
+        let now = Date()
+        try firstStore.apply([
+            DailyUsageAggregate(
+                day: "2026-11-12", appKey: "bundle:example", displayName: "示例", category: .userApp,
+                bundleID: nil, bundlePath: nil, executablePath: nil,
+                firstSeenAt: now, lastSeenAt: now, downloadBytes: 123, uploadBytes: 45, sampleCount: 1
+            )
+        ])
+        let database = try SQLiteDatabase(url: url)
+        try database.execute(
+            """
+            DROP TABLE daily_domain_usage;
+            CREATE TABLE daily_domain_usage (
+                accounting_version INTEGER NOT NULL CHECK (accounting_version > 0),
+                day TEXT NOT NULL,
+                app_key TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                route TEXT NOT NULL,
+                download_bytes INTEGER NOT NULL DEFAULT 0 CHECK (download_bytes >= 0),
+                upload_bytes INTEGER NOT NULL DEFAULT 0 CHECK (upload_bytes >= 0),
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (accounting_version, day, app_key, domain, route),
+                FOREIGN KEY (app_key) REFERENCES apps(app_key)
+            );
+            INSERT INTO daily_domain_usage VALUES
+                (\(UsageStore.accountingVersion), '2026-11-12', 'bundle:example', 'claude.ai', 'proxy_node', 100, 7, '0');
+            PRAGMA user_version = 15;
+            """
+        )
+
+        let migrated = try UsageStore(databaseURL: url)
+        XCTAssertEqual(try database.scalarInt64("PRAGMA user_version;"), UsageStore.schemaVersion)
+        XCTAssertEqual(
+            try migrated.domainUsage(from: "2026-11-12", through: "2026-11-12"),
+            [DomainUsageRecord(appKey: "bundle:example", domain: "claude.ai", host: "", route: .proxyNode,
+                               downloadBytes: 100, uploadBytes: 7)]
+        )
+
+        try migrated.apply(
+            [
+                DailyUsageAggregate(
+                    day: "2026-11-12", appKey: "bundle:example", displayName: "示例", category: .userApp,
+                    bundleID: nil, bundlePath: nil, executablePath: nil,
+                    firstSeenAt: now, lastSeenAt: now, downloadBytes: 50, uploadBytes: 1, sampleCount: 1
+                )
+            ],
+            domainAggregates: [
+                DomainUsageAggregate(day: "2026-11-12", appKey: "bundle:example", domain: "claude.ai",
+                                     host: "downloads.claude.ai", route: .proxyNode, lastSeenAt: now,
+                                     downloadBytes: 50, uploadBytes: 1)
+            ]
+        )
+        let hosts = try migrated.domainUsage(from: "2026-11-12", through: "2026-11-12").map(\.host).sorted()
+        XCTAssertEqual(hosts, ["", "downloads.claude.ai"])
+    }
+
     func testVersionFifteenDropsRedundantBucketIndexAndKeepsBuckets() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("byte-trace-index-migration-\(UUID().uuidString).sqlite3")

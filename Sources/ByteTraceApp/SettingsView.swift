@@ -108,7 +108,7 @@ struct SettingsView: View {
             }
             LabeledContent {
                 HStack(spacing: 8) {
-                    infoIcon("在本机保存主域名和流量，供应用详情和 JSON 导出使用。保存范围为主域名，不含完整网址、IP 和端口。")
+                    infoIcon("在本机保存访问的主机名（如 downloads.claude.ai）和流量，供应用详情和 JSON 导出使用。应用详情按主域名汇总。不保存网址路径、IP 和端口。")
                     Toggle("记录访问的域名", isOn: $model.recordsDomains)
                         .labelsHidden()
                         .toggleStyle(.switch)

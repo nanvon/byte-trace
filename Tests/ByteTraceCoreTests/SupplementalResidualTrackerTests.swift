@@ -128,6 +128,30 @@ final class SupplementalResidualTrackerTests: XCTestCase {
         }
     }
 
+    func testResidualHostRequiresSingleRecentHost() {
+        let scenarios: [(hosts: [String?], domain: String?, host: String?)] = [
+            (["a.example.com", "a.example.com"], "example.com", "a.example.com"),
+            (["a.example.com", "b.example.com"], "example.com", nil),
+            (["a.example.com", nil], "example.com", nil)
+        ]
+        for scenario in scenarios {
+            var tracker = SupplementalResidualTracker()
+            let deltas = [
+                connection("Dia.4", "127.0.0.1:50000<->127.0.0.1:7890", "lo0", 100),
+                connection("Dia.4", "127.0.0.1:50001<->127.0.0.1:7890", "lo0", 200)
+            ]
+            _ = tracker.residuals(processTotals: [], connections: deltas, proxyEndpoints: [proxy], at: start) {
+                let index = $0.localEndpoint?.port == 50000 ? 0 : 1
+                return RouteResolution(route: .proxyNode, domain: "example.com", host: scenario.hosts[index])
+            }
+            let residuals = tracker.residuals(
+                processTotals: [total("Dia.4", 50)], connections: [], proxyEndpoints: [proxy], at: start.addingTimeInterval(1)
+            )
+            XCTAssertEqual(residuals.first?.domain, scenario.domain)
+            XCTAssertEqual(residuals.first?.host, scenario.host)
+        }
+    }
+
     func testDiscardingDomainsPreservesResidualBytesAndRoute() {
         var tracker = SupplementalResidualTracker()
         let delta = connection("Dia.4", "127.0.0.1:50000<->127.0.0.1:7890", "lo0", 100)

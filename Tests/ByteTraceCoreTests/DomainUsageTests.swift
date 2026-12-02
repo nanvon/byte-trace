@@ -61,14 +61,35 @@ final class DomainUsageTests: XCTestCase {
         XCTAssertEqual(daily.first?.uploadBytes, 6)
     }
 
+    func testRecordsHostsSeparatelyUnderSameDomain() throws {
+        let store = try UsageStore(databaseURL: URL(fileURLWithPath: ":memory:"))
+        let aggregator = UsageAggregator(store: store)
+        let date = Date()
+        try aggregator.ingest(sample(at: date, domain: "claude.ai", host: "downloads.claude.ai"))
+        try aggregator.ingest(sample(at: date, domain: "claude.ai", host: "downloads.claude.ai"))
+        try aggregator.ingest(sample(at: date, domain: "claude.ai", host: "claude.ai"))
+        try aggregator.ingest(sample(at: date, domain: "claude.ai", host: nil))
+        try aggregator.ingest(sample(at: date, domain: nil, host: "ignored.example.com"))
+        try aggregator.flush()
+
+        let records = try store.domainUsage(from: "0001-01-01", through: "9999-12-31")
+        var bytesByHost: [String: Int64] = [:]
+        for record in records {
+            XCTAssertEqual(record.domain, "claude.ai")
+            bytesByHost[record.host, default: 0] += record.downloadBytes
+        }
+        XCTAssertEqual(bytesByHost, ["downloads.claude.ai": 20, "claude.ai": 10, "": 10])
+    }
+
     private func sample(
-        at date: Date, domain: String?, route: TrafficRoute? = .proxyNode, category: AppCategory = .userApp
+        at date: Date, domain: String?, host: String? = nil, route: TrafficRoute? = .proxyNode,
+        category: AppCategory = .userApp
     ) -> UsageDelta {
         UsageDelta(
             sampledAt: date,
             appKey: category == .proxyTransport ? "proxy:example" : "bundle:example",
             displayName: "示例", category: category, downloadBytes: 10, uploadBytes: 2,
-            route: route, domain: domain
+            route: route, domain: domain, host: host
         )
     }
 }
