@@ -67,7 +67,7 @@ jobs:
           test "$(xcodebuild -version)" = $'Xcode 27.1\nBuild version 27A9275'
           test "$(xcrun --sdk macosx --show-sdk-version)" = "27.0"
 
-      # 复用 CI 同一个依赖缓存键，省掉 Sparkle 的重新解析/下载。
+      # 按 Package.resolved 缓存 SwiftPM 依赖，省掉 Sparkle 的重新解析/下载。
       - name: Cache SwiftPM dependencies
         uses: actions/cache@v4
         with:

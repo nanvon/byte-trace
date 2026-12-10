@@ -13,7 +13,6 @@
   <a href="https://github.com/nanvon/byte-trace/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/nanvon/byte-trace?color=brightgreen"></a>
   <img alt="Total Downloads" src="https://img.shields.io/github/downloads/nanvon/byte-trace/total?color=blue">
   <a href="https://github.com/nanvon/byte-trace/releases/latest"><img alt="Latest Downloads" src="https://img.shields.io/github/downloads/nanvon/byte-trace/latest/total?label=latest%20downloads&color=blue"></a>
-  <a href="https://github.com/nanvon/byte-trace/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/nanvon/byte-trace/ci.yml?branch=main"></a>
 </p>
 
 <p align="center">
